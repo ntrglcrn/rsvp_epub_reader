@@ -1,0 +1,48 @@
+name: flutter_epub_reader
+description: Modern EPUB reader with RSVP mode
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # State Management
+  flutter_riverpod: ^2.6.1
+  
+  # EPUB
+  epubx: ^4.0.0
+  
+  # Database (Hive - стабильнее для Arch)
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  
+  # Network
+  dio: ^5.7.0
+  
+  # Files
+  file_picker: ^8.1.4
+  path_provider: ^2.1.5
+  
+  # Storage
+  shared_preferences: ^2.3.3
+  
+  # UI
+  animations: ^2.0.11
+  
+  # Utils
+  intl: ^0.19.0
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  hive_generator: ^2.0.1
+  build_runner: ^2.4.13
+
+flutter:
+  uses-material-design: true
