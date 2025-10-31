@@ -17,15 +17,27 @@ class AppDatabase {
 
     await Hive.initFlutter();
 
-    // Регистрируем адаптеры
-    Hive.registerAdapter(BookAdapter());
-    Hive.registerAdapter(BookmarkAdapter());
-    Hive.registerAdapter(AppSettingsAdapter());
+    // Безопасная регистрация адаптеров
+    if (!Hive.isAdapterRegistered(BookAdapter().typeId)) {
+      Hive.registerAdapter(BookAdapter());
+    }
+    if (!Hive.isAdapterRegistered(BookmarkAdapter().typeId)) {
+      Hive.registerAdapter(BookmarkAdapter());
+    }
+    if (!Hive.isAdapterRegistered(AppSettingsAdapter().typeId)) {
+      Hive.registerAdapter(AppSettingsAdapter());
+    }
 
-    // Открываем boxes
-    await Hive.openBox<Book>(_booksBox);
-    await Hive.openBox<Bookmark>(_bookmarksBox);
-    await Hive.openBox<AppSettings>(_settingsBox);
+    // Открываем boxes, только если не открыты
+    if (!Hive.isBoxOpen(_booksBox)) {
+      await Hive.openBox<Book>(_booksBox);
+    }
+    if (!Hive.isBoxOpen(_bookmarksBox)) {
+      await Hive.openBox<Bookmark>(_bookmarksBox);
+    }
+    if (!Hive.isBoxOpen(_settingsBox)) {
+      await Hive.openBox<AppSettings>(_settingsBox);
+    }
 
     _initialized = true;
   }

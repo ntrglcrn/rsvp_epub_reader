@@ -1,193 +1,192 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_epub_reader/presentation/providers/library_provider.dart';
-import 'package:flutter_epub_reader/presentation/screens/home/widgets/book_card.dart';
-import 'package:flutter_epub_reader/presentation/screens/home/widgets/empty_library.dart';
-import 'package:flutter_epub_reader/services/file_import_service.dart';
+import 'package:flutter/cupertino.dart';
 
-class LibraryScreen extends ConsumerWidget {
+import 'package:flutter_epub_reader/data/models/book.dart';
+import 'package:flutter_epub_reader/data/datasources/local/database/app_database.dart';
+import 'package:flutter_epub_reader/services/file_import_service.dart';
+import 'package:flutter_epub_reader/presentation/screens/home/widgets/book_card.dart';
+import 'package:flutter_epub_reader/presentation/screens/reader/classic_reader_screen.dart';
+
+class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(booksProvider);
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Library'),
+class _LibraryScreenState extends State<LibraryScreen> {
+  final AppDatabase _db = AppDatabase(); // твой singleton-style класс
+  final FileImportService _fileImportService = FileImportService();
+
+  List<Book> _books = [];
+  int _selectedIndex = 0;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBooks();
+  }
+
+  Future<void> _loadBooks() async {
+    setState(() => _isLoading = true);
+    try {
+      final books = await _db.getAllBooks();
+      setState(() => _books = books);
+    } catch (e, st) {
+      // Для отладки — можно логировать
+      // ignore: avoid_print
+      print('Error loading books: $e\n$st');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _importBookFromDevice() async {
+    // Показать простой диалог загрузки
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      final book = await _fileImportService.pickAndImportEpub();
+
+      // Если пользователь отменил выбор или импорт не удался
+      if (book == null) {
+        if (mounted) {
+          Navigator.of(context).pop(); // закрыть индикатор
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Импорт отменён или неудачен')),
+          );
+        }
+        return;
+      }
+
+      // Сохраняем в базу (у тебя insertBook возвращает int index)
+      await _db.insertBook(book);
+
+      // Обновляем список
+      await _loadBooks();
+
+      if (mounted) {
+        Navigator.of(context).pop(); // закрыть индикатор
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Книга "${book.title}" добавлена')),
+        );
+      }
+    } catch (e, st) {
+      if (mounted) Navigator.of(context).pop();
+      // ignore: avoid_print
+      print('Import error: $e\n$st');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка при импорте: $e')),
+        );
+      }
+    }
+  }
+
+  void _showAddBookDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Добавить книгу'),
+        content: const Text('Выберите источник книги'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
+          TextButton(
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Search coming soon!')),
-              );
+              Navigator.of(context).pop();
+              _importBookFromDevice();
             },
+            child: const Text('Импорт из файлов'),
           ),
-          IconButton(
-            icon: const Icon(Icons.more_vert),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Menu coming soon!')),
-              );
-            },
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
           ),
         ],
       ),
-      body: booksAsync.when(
-        data: (books) {
-          if (books.isEmpty) {
-            return const EmptyLibrary();
-          }
+    );
+  }
 
-          return GridView.builder(
-            padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 0.65,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-            ),
-            itemCount: books.length,
-            itemBuilder: (context, index) {
-              return BookCard(book: books[index]);
-            },
-          );
-        },
-        loading: () => const Center(
-          child: CircularProgressIndicator(),
-        ),
-        error: (error, stack) => Center(
-          child: Text('Error: $error'),
-        ),
+  void _onItemTapped(int idx) {
+    setState(() => _selectedIndex = idx);
+  }
+
+  Widget _buildLibraryView() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_books.isEmpty) {
+      return const Center(child: Text('В библиотеке пока нет книг'));
+    }
+
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 0.65,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          _showAddBookDialog(context, ref);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add Book'),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        destinations: const [
-          NavigationDestination(
+      itemCount: _books.length,
+      itemBuilder: (context, index) {
+        final book = _books[index];
+        return GestureDetector(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ClassicReaderScreen(book: book),
+              ),
+            );
+          },
+          child: BookCard(book: book),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _buildLibraryView(),
+      const Center(child: Text('Explore / Store (в разработке)')),
+      const Center(child: Text('Settings (в разработке)')),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Library')),
+      body: pages[_selectedIndex],
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton.extended(
+              onPressed: _showAddBookDialog,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Book'),
+            )
+          : null,
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        items: const [
+          BottomNavigationBarItem(
             icon: Icon(Icons.library_books),
             label: 'Library',
           ),
-          NavigationDestination(
+          BottomNavigationBarItem(
             icon: Icon(Icons.explore),
             label: 'Explore',
           ),
-          NavigationDestination(
+          BottomNavigationBarItem(
             icon: Icon(Icons.settings),
             label: 'Settings',
           ),
         ],
-        onDestinationSelected: (index) {
-          if (index == 1) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Explore feature coming soon!'),
-              ),
-            );
-          } else if (index == 2) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Settings feature coming soon!'),
-              ),
-            );
-          }
-        },
       ),
     );
-  }
-
-  void _showAddBookDialog(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add Book'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.file_upload),
-              title: const Text('Import from device'),
-              onTap: () async {
-                Navigator.pop(context);
-                await _importBookFromDevice(context, ref);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.cloud_download),
-              title: const Text('Download from catalog'),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Catalog feature coming soon!'),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _importBookFromDevice(
-      BuildContext context, WidgetRef ref) async {
-    try {
-      // Показываем загрузку
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
-
-      final fileImportService = FileImportService();
-      final book = await fileImportService.pickAndImportEpub();
-
-      if (!context.mounted) return;
-      Navigator.pop(context); // Закрываем диалог загрузки
-
-      if (book != null) {
-        // Добавляем книгу в базу данных
-        final addBook = ref.read(addBookProvider);
-        await addBook(book);
-
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Book "${book.title}" added successfully!'),
-              backgroundColor: Colors.green,
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      } else {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Import cancelled or failed'),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (context.mounted) {
-        Navigator.pop(context); // Закрываем диалог загрузки
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
   }
 }

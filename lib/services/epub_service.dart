@@ -1,129 +1,129 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:epubx/epubx.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_epub_reader/data/models/book.dart';
-import 'dart:typed_data';
 
 class EpubService {
-  /// Импорт EPUB файла с устройства
+  /// Импорт EPUB файла, извлечение метаданных и обложки
   Future<Book?> importEpubFromFile(String filePath) async {
     try {
-      final file = File(filePath);
+      print('📘 Импорт EPUB из: $filePath');
 
+      final file = File(filePath);
       if (!await file.exists()) {
-        throw Exception('File not found');
+        print('❌ Файл не найден');
+        return null;
       }
 
-      // Читаем EPUB
-      final bytes = await file.readAsBytes();
-      final epubBook = await EpubReader.readBook(bytes);
+      // Читаем файл полностью в память
+      final Uint8List bytes = await file.readAsBytes();
+      print('✅ Файл прочитан (${bytes.lengthInBytes} байт)');
 
-      // Получаем метаданные
-      final title = epubBook.Title ?? 'Unknown Title';
-      final author = epubBook.Author ?? 'Unknown Author';
+      // Парсим EPUB (в изоляте, чтобы не блокировать UI)
+      final EpubBook epubBook = await compute(_readEpubIsolate, bytes);
+      print('✅ EPUB распознан: ${epubBook.Title}');
 
-      // Создаём директорию для хранения книг
+      // Создаём директорию хранения
       final appDir = await getApplicationDocumentsDirectory();
-      final booksDir = Directory('${appDir.path}/books');
+      final booksDir = Directory(p.join(appDir.path, 'books'));
       if (!await booksDir.exists()) {
         await booksDir.create(recursive: true);
       }
 
-      // Копируем файл в наше хранилище
+      // Копируем оригинальный файл
       final fileName = '${DateTime.now().millisecondsSinceEpoch}.epub';
-      final newFilePath = '${booksDir.path}/$fileName';
+      final newFilePath = p.join(booksDir.path, fileName);
       await file.copy(newFilePath);
 
-      // Извлекаем и сохраняем обложку
+      // Извлекаем обложку (если есть)
       String? coverPath;
       try {
-        final coverImage = epubBook.CoverImage;
-        if (coverImage != null) {
-          final coverFileName =
-              '${DateTime.now().millisecondsSinceEpoch}_cover.png';
-          final coverFile = File('${booksDir.path}/$coverFileName');
-
-          // Конвертируем Image в bytes
-          final imageBytes = coverImage.data; // ← Уже Uint8List!
-          await coverFile.writeAsBytes(imageBytes);
+        final cover = epubBook.CoverImage;
+        if (cover != null && cover.data.isNotEmpty) {
+          final coverFile = File(p.join(
+            booksDir.path,
+            '${DateTime.now().millisecondsSinceEpoch}_cover.png',
+          ));
+          await coverFile.writeAsBytes(cover.data);
           coverPath = coverFile.path;
         }
       } catch (e) {
-        print('Failed to extract cover: $e');
+        print('⚠️ Ошибка при извлечении обложки: $e');
       }
 
-      // Создаём объект Book
+      // Создаём модель
       final book = Book()
-        ..title = title
-        ..author = author
+        ..title = epubBook.Title ?? 'Без названия'
+        ..author = epubBook.Author ?? 'Неизвестный автор'
         ..filePath = newFilePath
         ..coverPath = coverPath
         ..addedDate = DateTime.now()
         ..progress = 0.0
         ..lastReadMode = 'classic';
 
+      print('✅ Книга импортирована: ${book.title}');
+
       return book;
-    } catch (e) {
-      print('Error importing EPUB: $e');
+    } catch (e, st) {
+      print('❌ Ошибка при разборе EPUB: $e');
+      print(st);
       return null;
     }
   }
 
-  /// Открыть EPUB книгу для чтения
+  /// Изолированный парсер EPUB (используется с compute)
+  static Future<EpubBook> _readEpubIsolate(Uint8List bytes) async {
+    return EpubReader.readBook(bytes);
+  }
+
+  /// Открыть сохранённую EPUB книгу
   Future<EpubBook?> openBook(String filePath) async {
     try {
       final file = File(filePath);
-      if (!await file.exists()) {
-        return null;
-      }
+      if (!await file.exists()) return null;
 
       final bytes = await file.readAsBytes();
-      return await EpubReader.readBook(bytes);
-    } catch (e) {
-      print('Error opening book: $e');
+      return await compute(_readEpubIsolate, bytes);
+    } catch (e, st) {
+      print('Ошибка при открытии книги: $e\n$st');
       return null;
     }
   }
 
-  /// Получить список глав книги
+  /// Получить главы
   List<EpubChapter> getChapters(EpubBook book) {
     return book.Chapters ?? [];
   }
 
-  /// Получить текст главы
+  /// Текст конкретной главы
   String? getChapterText(EpubChapter chapter) {
     return chapter.HtmlContent;
   }
 
-  /// Получить все главы рекурсивно (включая подглавы)
+  /// Все главы (включая подглавы)
   List<EpubChapter> getAllChaptersFlat(EpubBook book) {
-    final chapters = <EpubChapter>[];
+    final result = <EpubChapter>[];
 
-    void addChaptersRecursively(List<EpubChapter>? chapterList) {
-      if (chapterList == null) return;
-
-      for (var chapter in chapterList) {
-        chapters.add(chapter);
-        addChaptersRecursively(chapter.SubChapters);
+    void traverse(List<EpubChapter>? chapters) {
+      if (chapters == null) return;
+      for (final ch in chapters) {
+        result.add(ch);
+        traverse(ch.SubChapters);
       }
     }
 
-    addChaptersRecursively(book.Chapters);
-    return chapters;
+    traverse(book.Chapters);
+    return result;
   }
 
-  /// Получить весь текст книги для RSVP режима
+  /// Объединённый текст книги
   Future<String> getAllBookText(EpubBook book) async {
-    final chapters = getAllChaptersFlat(book);
     final buffer = StringBuffer();
-
-    for (var chapter in chapters) {
-      final content = chapter.HtmlContent;
-      if (content != null) {
-        buffer.writeln(content);
-      }
+    for (final chapter in getAllChaptersFlat(book)) {
+      if (chapter.HtmlContent != null) buffer.writeln(chapter.HtmlContent);
     }
-
     return buffer.toString();
   }
 }
