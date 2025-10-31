@@ -20,16 +20,16 @@ class EmptyLibrary extends StatelessWidget {
             Text(
               'Your library is empty',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: Colors.grey[700],
-                fontWeight: FontWeight.bold,
-              ),
+                    color: Colors.grey[700],
+                    fontWeight: FontWeight.bold,
+                  ),
             ),
             const SizedBox(height: 12),
             Text(
               'Add your first book to start reading',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: Colors.grey[600]),
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: Colors.grey[600],
+                  ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),

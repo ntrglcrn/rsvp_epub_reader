@@ -16,7 +16,7 @@ dependencies:
   # EPUB
   epubx: ^4.0.0
   
-  # Database (Hive - стабильнее для Arch)
+  # Database (Hive вместо Isar)
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   

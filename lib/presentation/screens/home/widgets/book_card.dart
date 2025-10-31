@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_epub_reader/data/models/book.dart';
+import 'package:flutter_epub_reader/presentation/screens/reader/classic_reader_screen.dart';
 import 'dart:io';
 
 class BookCard extends StatelessWidget {
   final Book book;
 
-  const BookCard({super.key, required this.book});
+  const BookCard({
+    super.key,
+    required this.book,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -14,16 +18,22 @@ class BookCard extends StatelessWidget {
       elevation: 2,
       child: InkWell(
         onTap: () {
-          // TODO: Open book reader
-          ScaffoldMessenger.of(
+          // Открываем ридер
+          Navigator.push(
             context,
-          ).showSnackBar(SnackBar(content: Text('Opening "${book.title}"...')));
+            MaterialPageRoute(
+              builder: (context) => ClassicReaderScreen(book: book),
+            ),
+          );
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Book Cover
-            Expanded(flex: 3, child: _buildCover()),
+            Expanded(
+              flex: 3,
+              child: _buildCover(),
+            ),
 
             // Progress indicator
             if (book.progress > 0)
@@ -43,8 +53,8 @@ class BookCard extends StatelessWidget {
                     Text(
                       book.title,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                            fontWeight: FontWeight.bold,
+                          ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -53,8 +63,8 @@ class BookCard extends StatelessWidget {
                       Text(
                         book.author!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.grey[600],
-                        ),
+                              color: Colors.grey[600],
+                            ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -63,9 +73,9 @@ class BookCard extends StatelessWidget {
                       Text(
                         '${(book.progress * 100).toInt()}% read',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w500,
-                        ),
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w500,
+                            ),
                       ),
                   ],
                 ),
@@ -89,7 +99,13 @@ class BookCard extends StatelessWidget {
     // Default cover with book icon
     return Container(
       color: Colors.grey[300],
-      child: Center(child: Icon(Icons.book, size: 64, color: Colors.grey[600])),
+      child: Center(
+        child: Icon(
+          Icons.book,
+          size: 64,
+          color: Colors.grey[600],
+        ),
+      ),
     );
   }
 }

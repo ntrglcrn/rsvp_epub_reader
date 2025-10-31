@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_epub_reader/presentation/providers/library_provider.dart';
 import 'package:flutter_epub_reader/presentation/screens/home/widgets/book_card.dart';
 import 'package:flutter_epub_reader/presentation/screens/home/widgets/empty_library.dart';
+import 'package:flutter_epub_reader/services/file_import_service.dart';
 
 class LibraryScreen extends ConsumerWidget {
   const LibraryScreen({super.key});
@@ -18,13 +19,17 @@ class LibraryScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.search),
             onPressed: () {
-              // TODO: Implement search
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Search coming soon!')),
+              );
             },
           ),
           IconButton(
             icon: const Icon(Icons.more_vert),
             onPressed: () {
-              // TODO: Show menu
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Menu coming soon!')),
+              );
             },
           ),
         ],
@@ -49,12 +54,16 @@ class LibraryScreen extends ConsumerWidget {
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => Center(child: Text('Error: $error')),
+        loading: () => const Center(
+          child: CircularProgressIndicator(),
+        ),
+        error: (error, stack) => Center(
+          child: Text('Error: $error'),
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
-          _showAddBookDialog(context);
+          _showAddBookDialog(context, ref);
         },
         icon: const Icon(Icons.add),
         label: const Text('Add Book'),
@@ -66,18 +75,27 @@ class LibraryScreen extends ConsumerWidget {
             icon: Icon(Icons.library_books),
             label: 'Library',
           ),
-          NavigationDestination(icon: Icon(Icons.explore), label: 'Explore'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+          NavigationDestination(
+            icon: Icon(Icons.explore),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings),
+            label: 'Settings',
+          ),
         ],
         onDestinationSelected: (index) {
-          // TODO: Implement navigation
           if (index == 1) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Explore feature coming soon!')),
+              const SnackBar(
+                content: Text('Explore feature coming soon!'),
+              ),
             );
           } else if (index == 2) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Settings feature coming soon!')),
+              const SnackBar(
+                content: Text('Settings feature coming soon!'),
+              ),
             );
           }
         },
@@ -85,7 +103,7 @@ class LibraryScreen extends ConsumerWidget {
     );
   }
 
-  void _showAddBookDialog(BuildContext context) {
+  void _showAddBookDialog(BuildContext context, WidgetRef ref) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -96,11 +114,9 @@ class LibraryScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.file_upload),
               title: const Text('Import from device'),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Import feature coming soon!')),
-                );
+                await _importBookFromDevice(context, ref);
               },
             ),
             ListTile(
@@ -109,7 +125,9 @@ class LibraryScreen extends ConsumerWidget {
               onTap: () {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Catalog feature coming soon!')),
+                  const SnackBar(
+                    content: Text('Catalog feature coming soon!'),
+                  ),
                 );
               },
             ),
@@ -117,5 +135,59 @@ class LibraryScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _importBookFromDevice(
+      BuildContext context, WidgetRef ref) async {
+    try {
+      // Показываем загрузку
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      final fileImportService = FileImportService();
+      final book = await fileImportService.pickAndImportEpub();
+
+      if (!context.mounted) return;
+      Navigator.pop(context); // Закрываем диалог загрузки
+
+      if (book != null) {
+        // Добавляем книгу в базу данных
+        final addBook = ref.read(addBookProvider);
+        await addBook(book);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Book "${book.title}" added successfully!'),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      } else {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Import cancelled or failed'),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context); // Закрываем диалог загрузки
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

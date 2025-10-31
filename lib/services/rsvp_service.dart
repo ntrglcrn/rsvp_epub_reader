@@ -8,10 +8,8 @@ class RSVPService {
     final normalizedText = cleanText.replaceAll(RegExp(r'\s+'), ' ').trim();
 
     // Разбиваем на слова
-    final words = normalizedText
-        .split(' ')
-        .where((word) => word.isNotEmpty)
-        .toList();
+    final words =
+        normalizedText.split(' ').where((word) => word.isNotEmpty).toList();
 
     return words;
   }
@@ -118,7 +116,11 @@ class WordParts {
   final String orp;
   final String after;
 
-  WordParts({required this.before, required this.orp, required this.after});
+  WordParts({
+    required this.before,
+    required this.orp,
+    required this.after,
+  });
 
   String get fullWord => before + orp + after;
 }
